@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft v0.9 |
+| Status | Draft v0.10 |
 | Owner | Karol |
-| Last updated | 2026-10-29 |
+| Last updated | 2026-11-03 |
 | Related | [PRD.md](PRD.md) |
 
 This document explains **what** the components are, **how** they interact and **why** each choice was made. Decisions are recorded as ADRs in section 12 so they can be revisited deliberately.
@@ -118,7 +118,7 @@ Design rules for tools:
 
 | Tool | Kind | Purpose | Azure DevOps API |
 |---|---|---|---|
-| `get_work_item(id)` | read | Curated item + ACs + tags + paths. | `wit/workitems/{id}?$expand=relations` |
+| `get_work_item(id)` | read | Curated item + tags + paths. | `wit/workitems/{id}?$expand=relations` |
 | `get_work_item_discussion(id, limit)` | read | Comments, newest first, bounded. | `wit/workItems/{id}/comments` |
 | `get_work_item_history(id, limit)` | read | Field changes summary. | `wit/workItems/{id}/updates` |
 | `get_related_items(id, depth, link_types)` | read | Link graph (parent/child/related/dependency). | relations + batch `wit/workitemsbatch` |
