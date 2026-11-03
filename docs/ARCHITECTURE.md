@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft v0.8 |
+| Status | Draft v0.9 |
 | Owner | Karol |
-| Last updated | 2026-10-25 |
+| Last updated | 2026-10-29 |
 | Related | [PRD.md](PRD.md) |
 
 This document explains **what** the components are, **how** they interact and **why** each choice was made. Decisions are recorded as ADRs in section 12 so they can be revisited deliberately.
@@ -343,6 +343,7 @@ Product decisions (clients, organization and project, hosting, writable fields, 
 2. Whether the Claude Code VS Code extension renders elicitation dialogs like the CLI (verify in step 7; decides whether the web approval fallback moves earlier).
 3. Whether the OAuth proxy should also accept Client ID Metadata Documents for clients that prefer them (MCP spec 2026-07-28).
 4. Whether the pinned FastMCP version shows the proxy consent screen by default, and how it is configured (verify in step 3; see section 4.5).
+5. Redis vs a file-based key-value store on an Azure Files volume for a single-replica deployment (`max-replicas=1`). Redis (ADR-007, sections 8 and 9) is the largest fixed cost of the deployment, and with one replica only persistence across restarts is needed, not sharing. Verify that the file store behaves correctly on an SMB share (locking, concurrent writes) before choosing (decide at the start of step 8).
 
 ## 16. References
 
