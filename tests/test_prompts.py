@@ -58,19 +58,13 @@ async def test_greet_prompt_invalid_name_and_style(client):
 
 async def test_greet_prompt_missing_names_parameter(client):
     with pytest.raises(
-        MCPError,
-        match=re.escape(
-            "Error rendering prompt 'greeting_prompt': Missing required arguments: {'names'}"
-        ),
+        MCPError, match=re.escape("Error rendering prompt 'greeting_prompt'")
     ):
         await client.get_prompt_mcp("greeting_prompt", {"style": "formal"})
 
 
 async def test_greet_prompt_missing_parameters(client):
     with pytest.raises(
-        MCPError,
-        match=re.escape(
-            "Error rendering prompt 'greeting_prompt': Missing required arguments: {'names'}"
-        ),
+        MCPError, match=re.escape("Error rendering prompt 'greeting_prompt'")
     ):
         await client.get_prompt_mcp("greeting_prompt", {})

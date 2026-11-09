@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft v0.10 |
+| Status | Draft v0.11 |
 | Owner | Karol |
-| Last updated | 2026-11-03 |
+| Last updated | 2026-11-04 |
 | Related | [PRD.md](PRD.md) |
 
 This document explains **what** the components are, **how** they interact and **why** each choice was made. Decisions are recorded as ADRs in section 12 so they can be revisited deliberately.
@@ -165,7 +165,7 @@ Tool design checklist (in addition to the rules at the top of this section):
 - **Typed, constrained parameters.** Use type hints, `Literal`, `Annotated[..., Field(ge=1, le=50)]` so FastMCP generates a strict JSON Schema; invalid calls fail before they reach Azure DevOps.
 - **Structured output.** Return pydantic models so FastMCP publishes an output schema and `structuredContent`; the client gets stable fields instead of free text.
 - **Annotations** (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) are hints for the client UI, not a security control. The server enforces safety itself.
-- **Errors are results the model can act on.** Raise `ToolError` with a clear message; do not leak stack traces or raw Azure DevOps responses.
+- **Errors are results the model can act on.** Raise `ToolError` with a clear message; do not leak stack traces or raw Azure DevOps responses. The server runs with `mask_error_details=True`, so any other exception raised by a tool, resource or prompt reaches the client only as a generic error.
 
 ### 5.5 Transports
 

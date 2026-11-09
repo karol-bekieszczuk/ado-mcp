@@ -6,10 +6,12 @@ import httpx2
 from fastmcp import Context, FastMCP
 from fastmcp.prompts import Message
 from fastmcp.server.lifespan import lifespan
+from mcp.types import ToolAnnotations
 from pydantic import Field, StringConstraints
 
 from ado_mcp.ado.client import AdoClient, build_http_client
 from ado_mcp.config import Settings
+from ado_mcp.tools.read import get_work_item
 
 HTTP_SECURITY = {"host_origin_protection": True}
 
@@ -82,8 +84,9 @@ def create_server(transport: httpx2.AsyncBaseTransport | None = None) -> FastMCP
         async with build_http_client(settings, transport) as http_client:
             yield {"ado": AdoClient(http_client)}
 
-    mcp = FastMCP(name="ado-mcp", lifespan=app_lifespan)
+    mcp = FastMCP(name="ado-mcp", lifespan=app_lifespan, mask_error_details=True)
     mcp.tool(greet)
+    mcp.tool(get_work_item, annotations=ToolAnnotations(readOnlyHint=True))
     mcp.resource("server://info", mime_type="application/json")(server_metadata)
     mcp.resource("greeting://{name}")(greeting)
     mcp.prompt(greeting_prompt)
