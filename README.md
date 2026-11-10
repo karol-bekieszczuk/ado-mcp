@@ -1,6 +1,6 @@
 # ado-mcp
 
-> Status: early development, build step 1 of 8 ([roadmap](docs/ARCHITECTURE.md)). Nothing here is production-ready yet.
+> Status: early development. Build step 2 is done: `get_work_item` reads a real work item using a temporary PAT. Next: Entra ID sign-in (step 3, [roadmap](docs/ARCHITECTURE.md)). Nothing here is production-ready yet.
 
 A remote [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server, built with [FastMCP](https://gofastmcp.com), that helps an AI assistant work with **Azure DevOps** work items:
 
@@ -20,32 +20,48 @@ Two principles shape the design:
 
 The LLM runs in the MCP client (Claude Code). The server is a deterministic layer that provides curated context, workflow prompts and gated write actions. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for details.
 
-## Getting started
+## What works today
 
-> Setup instructions will be filled in as milestones land. Planned flow:
+| Tool | Description |
+|---|---|
+| `get_work_item` | Reads one work item by ID: type, state, area and iteration path, title, description (HTML converted to Markdown), tags and assignee. User-authored fields are returned under `untrusted`. Read-only. |
+
+Azure DevOps errors are mapped to clear messages; raw Azure DevOps responses are never passed to the client.
+
+## Getting started
 
 ### Prerequisites
 
 - Python 3.12+ and [uv](https://docs.astral.sh/uv/)
 - Node.js (for MCP Inspector)
-- An Azure DevOps organization connected to a Microsoft Entra ID tenant
-- An Entra app registration (see [docs/ARCHITECTURE.md, section 4.3](docs/ARCHITECTURE.md))
+- Until build step 4: a short-lived Azure DevOps PAT with only `Work Items (Read)`
 
 ### Run locally
 
 ```bash
 uv sync
-cp .env.example .env              # fill in tenant, client and org settings
-uv run python -m ado_mcp.server   # to be confirmed
+cp .env.example .env              # fill in ADO_ORG, ADO_PROJECT, ADO_PAT
+uv run python -m ado_mcp.server   # stdio (default)
+MCP_TRANSPORT=http uv run python -m ado_mcp.server   # Streamable HTTP on http://127.0.0.1:8000/mcp
 ```
+
+`.env` is read from the current working directory.
 
 ### Connect Claude Code
 
+stdio (Claude Code starts the server):
+
 ```bash
-claude mcp add --transport http ado http://localhost:8000/mcp
+claude mcp add ado-mcp -- uv run --directory /path/to/ado-mcp python -m ado_mcp.server
 ```
 
-On first use Claude Code opens a browser window to sign in with Entra ID.
+`--directory` sets the working directory, so `.env` is found. `--project` does not.
+
+Streamable HTTP (start the server first):
+
+```bash
+claude mcp add --transport http ado-mcp-http http://127.0.0.1:8000/mcp
+```
 
 ### Inspect and debug
 
@@ -57,14 +73,12 @@ npx @modelcontextprotocol/inspector
 
 | Variable | Description |
 |---|---|
-| `TENANT_ID` | Entra tenant ID |
-| `CLIENT_ID` | App registration (client) ID |
-| `CLIENT_SECRET` | Dev only; use a certificate or managed identity in Azure |
-| `BASE_URL` | Public base URL of the server (OAuth redirect) |
 | `ADO_ORG` | Azure DevOps organization (`myTicketOrg`) |
-| `ADO_PROJECT` | Azure DevOps project (`myTicketProject`); replaced by `ADO_PROJECT_ALLOWLIST` in build step 4 |
-| `ADO_PAT` | Temporary: Personal Access Token (`Work Items (Read)` only) for local learning in build steps 2–3; removed in build step 4 |
-| `APPLICATIONINSIGHTS_CONNECTION_STRING` | Telemetry and audit log |
+| `ADO_PROJECT` | Azure DevOps project (`myTicketProject`) |
+| `ADO_PAT` | Temporary: PAT with `Work Items (Read)` only, for local use until build step 4 |
+| `MCP_TRANSPORT` | `stdio` (default) or `http` |
+
+Variables for Entra ID, hosting and telemetry are added with build steps 3, 4 and 8 (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
 
 Secrets never go into the repository. Use a git-ignored `.env` locally and Azure Key Vault in production.
 
@@ -72,10 +86,14 @@ Secrets never go into the repository. Use a git-ignored `.env` locally and Azure
 
 ```
 ado-mcp/
-  CLAUDE.md           # guidance for Claude Code working in this repo
-  docs/               # PRD, architecture, diagrams
-  src/ado_mcp/        # server code (planned)
-  tests/              # unit and integration tests (planned)
+  CLAUDE.md             # guidance for Claude Code working in this repo
+  docs/                 # PRD, architecture, diagrams
+  src/ado_mcp/
+    server.py           # server factory, lifespan, transport selection
+    config.py           # settings from environment / .env
+    ado/                # Azure DevOps client, errors, models, output shaping
+    tools/              # MCP tools
+  tests/                # unit tests with in-memory MCP client and mocked HTTP
 ```
 
 ## Documentation
