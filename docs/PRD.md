@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft v0.6 |
+| Status | Draft v0.7 |
 | Owner | Karol |
-| Last updated | 2026-11-03 |
+| Last updated | 2026-11-12 |
 | Related | [ARCHITECTURE.md](ARCHITECTURE.md) |
 
 ## 1. Summary
@@ -138,7 +138,7 @@ The roadmap, with the requirements each step delivers and its exit criteria, liv
 - The Azure DevOps organization is connected to the company Entra ID tenant.
 - A tenant admin can register an app and grant admin consent for the Azure DevOps delegated permission.
 - MCP clients in use support OAuth for remote servers; for approval, they support MCP elicitation. Claude Code supports elicitation since v2.1.76; the VS Code extension's behavior must be verified in build step 7.
-- Karol owns the Entra app registration. Granting admin consent for the Azure DevOps permission may still need a tenant administrator, depending on tenant consent settings.
+- Karol owns the Entra app registration and, as tenant administrator, grants admin consent for the Azure DevOps delegated permission (D7).
 - Azure DevOps REST API version 7.1 (or later GA version).
 
 ## 12. Risks
@@ -154,7 +154,7 @@ The roadmap, with the requirements each step delivers and its exit criteria, liv
 
 ## 13. Build vs. reuse note
 
-Microsoft ships an Azure DevOps MCP server (local, and a hosted remote endpoint GA since August 2026). As of that release the remote endpoint does not support Claude clients, because Entra does not offer dynamic client registration. It also provides generic CRUD tools, not guided analysis or an approval gate. This project focuses on those differentiators, and is also an explicit learning exercise in MCP, Entra ID and OBO.
+Microsoft ships an Azure DevOps MCP server (local, and a hosted remote endpoint GA since August 2026). As of that release the remote endpoint does not support Claude clients, because Entra does not offer dynamic client registration. It also provides generic CRUD tools, not guided analysis or an approval gate. This project focuses on those differentiators.
 
 ## 14. Decisions (resolved 2026-10-16)
 
@@ -166,7 +166,7 @@ Microsoft ships an Azure DevOps MCP server (local, and a hosted remote endpoint 
 | D4 | Writable fields (FR-16) | Comments; tags (add only); description (only when empty). |
 | D5 | Audit log | Application Insights. |
 | D6 | Code Search | Enabled in the organization; FR-7 is in scope. |
-| D7 | Admin consent | Personal learning tenant; Karol is tenant administrator and grants consent himself. |
+| D7 | Admin consent | Personal tenant; Karol is tenant administrator and grants consent himself. |
 | D8 | MFA / Conditional Access | Keep Entra Security Defaults (free baseline MFA). No Conditional Access in v1 (needs Entra ID P1). MFA happens at sign-in and carries into the OBO token. |
 | D9 | Test identity | Use a dedicated work account in the tenant (`<user>@<tenant>.onmicrosoft.com`), not a personal Microsoft account, for Azure DevOps and sign-in tests. The `myTicketOrg` organization is connected to this tenant. |
 | D10 | Process template (2026-10-25) | This project uses the Basic process. Long-form work item text is read from `System.Description` only and is not parsed further. |

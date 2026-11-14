@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft v0.11 |
+| Status | Draft v0.12 |
 | Owner | Karol |
-| Last updated | 2026-11-10 |
+| Last updated | 2026-11-12 |
 | Related | [PRD.md](PRD.md) |
 
 This document explains **what** the components are, **how** they interact and **why** each choice was made. Decisions are recorded as ADRs in section 12 so they can be revisited deliberately.
@@ -62,7 +62,7 @@ Where the "intelligence" lives: the **LLM runs in the client**. The server is a 
 
 <sub>Source: [diagrams/token-flow.mmd](diagrams/token-flow.mmd)</sub>
 
-Key points to understand:
+Key points:
 
 1. **Two different audiences.** The token the server validates has audience `api://<server-app-id>`. The token sent to Azure DevOps has audience `499b84ac-1321-427f-aa17-267ca6975798` (the Azure DevOps resource). OBO is what converts one into the other.
 2. **The OAuth proxy issues its own token to the client** and keeps the upstream Entra tokens in its storage. That is why production needs persistent, encrypted `client_storage` and a stable `jwt_signing_key`; otherwise every restart logs everyone out.
@@ -302,7 +302,7 @@ ado-mcp/
     e2e/                    # optional, against a sandbox ADO project
 ```
 
-Testing approach: FastMCP's in-memory `Client` lets you call tools in tests without HTTP or auth; Azure DevOps HTTP is mocked with `httpx2.MockTransport`, injected through the server factory, so the real client configuration (base URL, auth, `api-version`) runs in tests and only the network is replaced. `respx` is not used because it patches `httpx` and does not intercept `httpx2`. The approval state machine deserves the most unit tests because it is the safety boundary.
+Testing approach: FastMCP's in-memory `Client` calls tools in tests without HTTP or auth; Azure DevOps HTTP is mocked with `httpx2.MockTransport`, injected through the server factory, so the real client configuration (base URL, auth, `api-version`) runs in tests and only the network is replaced. `respx` is not used because it patches `httpx` and does not intercept `httpx2`. The approval state machine deserves the most unit tests because it is the safety boundary.
 
 ## 12. Architecture decision records
 
@@ -316,22 +316,21 @@ Testing approach: FastMCP's in-memory `Client` lets you call tools in tests with
 | ADR-006 | Curated, coarse-grained tools | 1:1 REST wrappers | Fewer tokens, better tool selection, consistent outputs. |
 | ADR-007 | Azure Container Apps + Redis + Key Vault | App Service, AKS, Functions | Simple managed HTTPS hosting, scale-to-zero, managed identity. |
 
-## 13. Build milestones (learning-oriented)
+## 13. Roadmap
 
 This is the single roadmap for the project. Requirement IDs refer to [PRD.md](PRD.md).
 
-| Step | Status | What you build | Requirements | Exit criteria | What you learn |
-|---|---|---|---|---|---|
-| 1 | Done | Hello-world FastMCP server with one tool, one resource and one prompt; run over stdio, then Streamable HTTP. | none | All three primitives work in Claude Code over both transports and the HTTP endpoint is exercised with raw curl (`initialize`, session ID, 400/404 cases); you can explain when to use each (section 5.4) and what changes between transports (section 5.5). | MCP primitives and who controls them, JSON Schema from type hints, stdio vs Streamable HTTP. |
-| 2 | Done | `ado/client.py` + `get_work_item` with a PAT (local only, temporary). | FR-1 | The tool returns a real work item. | Azure DevOps REST shapes, relations, HTML fields. |
-| 3 | Not started | Entra app registration + AzureProvider; log in from Claude Code/Inspector. | FR-23 | Claude Code signs in through Entra ID. A request without a token gets `401` with `WWW-Authenticate`; you can walk through the discovery chain (section 4.5) in the Inspector's network log; the proxy consent screen is shown for a new client; a token with a wrong audience is rejected. | OAuth 2.1 in MCP, protected resource metadata, DCR, why the proxy exists, confused deputy. |
-| 4 | Not started | Replace PAT with `EntraOBOToken`. | FR-24, FR-25, FR-26 | Same tool works as the signed-in user; PAT removed. Negative tests: an item the user cannot see returns a clear "no access" error; a project outside the allowlist is refused by the server; the incoming token is never sent to Azure DevOps (asserted in tests). Decoded tokens show the two audiences. | OBO, token audiences, consent, Conditional Access errors, threats in section 4.5. |
-| 5 | Not started | Remaining read tools + output shaping, untrusted-content marking and neutralization. | FR-2..FR-9, NFR-2 | Ticket context, links, PRs, code and wiki available with typed parameters and output schemas (section 5.4). Injection fixtures T1, T6 and hidden-text cases are marked and neutralized (section 10.1). | Tool design for LLMs, structured output, token budgets, how injection reaches the model. |
-| 6 | Not started | Prompts for analysis/impact/plan/docs, plus resource `templates://`. | FR-10..FR-14 | Analysis and impact assessment usable on real tickets; prompts start as slash commands in Claude Code; resources can be attached as context. | Prompt-driven workflows, evidence and confidence, prompts vs resources in practice. |
-| 7 | Not started | Proposal store + `propose_*` + `apply_proposal` with elicitation, payload sanitization, audit. | FR-15, FR-16, FR-18..FR-22, NFR-2, NFR-4 | Approved writes land; rejected/expired proposals never do. Tests for T2–T5 pass (section 10.1); a manual run against a poisoned ticket is recorded. | Human-in-the-loop design, state machines, audit, defense in depth against prompt injection. |
-| 8 | Not started | Tests, telemetry, container, deploy to Azure. | NFR-1, NFR-5..NFR-7 | Hosted instance in Azure Container Apps. | Operability and secure hosting. |
-| 9 | Not started | Turn this document into a production architecture document. | none | Learning-oriented content is removed or moved out: the "What you learn" column, "you can explain..." exit criteria and the "learning-oriented" framing of this section. The roadmap is replaced by the actual state and remaining backlog; status, version and references are current. | Separating design records from learning material. This step will also be removed. |
-| Later | Not started  | FR-17, sampling-based analysis, web approval page, multi-party approval. | | | |
+| Step | Status | Deliverable | Requirements | Exit criteria |
+|---|---|---|---|---|
+| 1 | Done | Hello-world FastMCP server with one tool, one resource and one prompt; run over stdio, then Streamable HTTP. | none | All three primitives work in Claude Code over both transports and the HTTP endpoint is exercised with raw curl (`initialize`, session ID, 400/404 cases). |
+| 2 | Done | `ado/client.py` + `get_work_item` with a PAT (local only, temporary). | FR-1 | The tool returns a real work item. |
+| 3 | Not started | Entra app registration + AzureProvider; log in from Claude Code/Inspector. | FR-23 | Claude Code signs in through Entra ID. A request without a token gets `401` with `WWW-Authenticate`; the proxy consent screen is shown for a new client; a token with a wrong audience is rejected. |
+| 4 | Not started | Replace PAT with `EntraOBOToken`. | FR-24, FR-25, FR-26 | Same tool works as the signed-in user; PAT removed. Negative tests: an item the user cannot see returns a clear "no access" error; a project outside the allowlist is refused by the server; the incoming token is never sent to Azure DevOps (asserted in tests). |
+| 5 | Not started | Remaining read tools + output shaping, untrusted-content marking and neutralization. | FR-2..FR-9, NFR-2 | Ticket context, links, PRs, code and wiki available with typed parameters and output schemas (section 5.4). Injection fixtures T1, T6 and hidden-text cases are marked and neutralized (section 10.1). |
+| 6 | Not started | Prompts for analysis/impact/plan/docs, plus resource `templates://`. | FR-10..FR-14 | Analysis and impact assessment usable on real tickets; prompts start as slash commands in Claude Code; resources can be attached as context. |
+| 7 | Not started | Proposal store + `propose_*` + `apply_proposal` with elicitation, payload sanitization, audit. | FR-15, FR-16, FR-18..FR-22, NFR-2, NFR-4 | Approved writes land; rejected/expired proposals never do. Tests for T2–T5 pass (section 10.1); a manual run against a poisoned ticket is recorded. |
+| 8 | Not started | Tests, telemetry, container, deploy to Azure. | NFR-1, NFR-5..NFR-7 | Hosted instance in Azure Container Apps. |
+| Later | Not started | FR-17, sampling-based analysis, web approval page, multi-party approval. | | |
 
 ## 14. Decided scope
 
