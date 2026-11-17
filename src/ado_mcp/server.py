@@ -5,12 +5,14 @@ from typing import Annotated, Literal
 import httpx2
 from fastmcp import Context, FastMCP
 from fastmcp.prompts import Message
+from fastmcp.server.auth import AuthProvider
 from fastmcp.server.lifespan import lifespan
 from mcp.types import ToolAnnotations
 from pydantic import Field, StringConstraints
 
 from ado_mcp.ado.client import AdoClient, build_http_client
-from ado_mcp.config import Settings
+from ado_mcp.auth import build_auth
+from ado_mcp.config import AuthSettings, Settings
 from ado_mcp.tools.read import get_work_item
 
 HTTP_SECURITY = {"host_origin_protection": True}
@@ -77,14 +79,18 @@ def greeting_prompt(
     ]
 
 
-def create_server(transport: httpx2.AsyncBaseTransport | None = None) -> FastMCP:
+def create_server(
+    transport: httpx2.AsyncBaseTransport | None = None, auth: AuthProvider | None = None
+) -> FastMCP:
     @lifespan
     async def app_lifespan(server):
         settings = Settings()
         async with build_http_client(settings, transport) as http_client:
             yield {"ado": AdoClient(http_client)}
 
-    mcp = FastMCP(name="ado-mcp", lifespan=app_lifespan, mask_error_details=True)
+    mcp = FastMCP(
+        name="ado-mcp", lifespan=app_lifespan, auth=auth, mask_error_details=True
+    )
     mcp.tool(greet)
     mcp.tool(get_work_item, annotations=ToolAnnotations(readOnlyHint=True))
     mcp.resource("server://info", mime_type="application/json")(server_metadata)
@@ -100,7 +106,8 @@ def main() -> None:
             f"Unknown MCP_TRANSPORT={transport!r}, expected 'stdio' or 'http'"
         )
 
-    mcp = create_server()
+    auth = build_auth(AuthSettings()) if transport == "http" else None
+    mcp = create_server(auth=auth)
 
     if transport == "stdio":
         mcp.run()
