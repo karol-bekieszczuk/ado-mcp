@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft v0.12 |
+| Status | Draft v0.13 |
 | Owner | Karol |
-| Last updated | 2026-11-12 |
+| Last updated | 2026-11-29 |
 | Related | [PRD.md](PRD.md) |
 
 This document explains **what** the components are, **how** they interact and **why** each choice was made. Decisions are recorded as ADRs in section 12 so they can be revisited deliberately.
@@ -96,14 +96,15 @@ Azure DevOps offers a single, broad delegated permission (`user_impersonation`).
 
 | Threat | What goes wrong | Mitigation in this design |
 |---|---|---|
-| Token passthrough | The server forwards the client's token to Azure DevOps, or accepts a token minted for another resource. Audit and audience checks are bypassed. | Validate audience, issuer, expiry and signature of every incoming token; only OBO tokens go to Azure DevOps (FR-24). |
-| Confused deputy at the OAuth proxy | The proxy uses **one static client ID** at Entra for all MCP clients. Once a user consented, a malicious dynamically registered client could reuse that consent and get a code without the user noticing. | The proxy shows its own consent screen naming the requesting MCP client and its redirect URI, per client, before redirecting to Entra (MCP security best practices). Redirect URIs are matched exactly. Verify that the pinned FastMCP version has consent enabled. |
+| Token passthrough | The server forwards the client's token to Azure DevOps, or accepts a token minted for another resource. Audit and audience checks are bypassed. | Validate audience, issuer, expiry and signature of every incoming token; only OBO tokens go to Azure DevOps (FR-24). `/mcp` accepts only tokens issued by the proxy (HS256, signed with the proxy key); Entra tokens are rejected, including tokens issued for this API. |
+| Confused deputy at the OAuth proxy | The proxy uses **one static client ID** at Entra for all MCP clients. Once a user consented, a malicious dynamically registered client could reuse that consent and get a code without the user noticing. | The proxy shows its own consent screen per client before redirecting to Entra, naming the requesting MCP client and the redirect URI the code will be sent to (MCP security best practices; `require_authorization_consent=True`, the FastMCP default). Client redirect URIs must match the allowlist `http://localhost:*` and `http://127.0.0.1:*` (loopback on any port, because native clients pick a random port, RFC 8252); any other URI is refused at registration (`400 invalid_redirect_uri`) and at authorization. |
+| Forged client identity (Client ID Metadata Documents) | A client identifies itself with an HTTPS URL as `client_id` (CIMD, used by Claude Code) and the server fetches the document behind it. A forged document can declare any name and redirect URI, and fetching a client-supplied URL exposes the server to SSRF. | CIMD is enabled (FastMCP default). The consent screen shows the verified domain of the document. The redirect URI must be listed in the document and match the server allowlist above. Documents are fetched through FastMCP's SSRF-safe fetcher. |
 | Token theft from server storage | The proxy stores upstream Entra tokens (incl. refresh tokens). A leak exposes every user. | Encrypted `client_storage`, stable `jwt_signing_key` from Key Vault, no tokens in logs (NFR-1, NFR-7). |
 | Over-broad delegated permission | `user_impersonation` lets the server do anything the user can in Azure DevOps. | Server-side allowlist of orgs, projects and operations (section 4.4); no destructive operations exist. |
 | DNS rebinding against a local server | A web page the user opens rebinds its own domain to `127.0.0.1` and calls the local `/mcp` endpoint from the browser. Binding to localhost does not help, and before step 3 there is no token to stop it, so the page can call tools with the server's local credentials (the PAT in step 2). | Validate `Host` and `Origin` against an allowlist: an unknown `Host` gets `421`, an unknown `Origin` gets `403`; requests without `Origin` (non-browser clients) stay allowed. Uses FastMCP's built-in guard with `host_origin_protection=True` (strict), not `"auto"`, so it stays on when the server binds to a non-loopback address; the hosting FQDN must then be added to `allowed_hosts`. Must be in place before step 2. Bearer token auth (step 3) adds a second layer. |
 | Session hijacking | A stolen MCP session ID is replayed. | Session IDs are never used for authentication; every request carries and is checked against the bearer token. Proposals are bound to the user OID (section 7.3). |
 
-How the client finds out where to sign in: on a request without a valid token the server answers `401` with a `WWW-Authenticate` header pointing to its **Protected Resource Metadata** (RFC 9728, `/.well-known/oauth-protected-resource`). That document names the authorization server (the FastMCP proxy), whose metadata (RFC 8414) lists the authorize, token and registration endpoints. The client includes the `resource` parameter (RFC 8707) so the issued token is bound to this server.
+How the client finds out where to sign in: on a request without a valid token the server answers `401` with a `WWW-Authenticate` header pointing to its **Protected Resource Metadata** (RFC 9728, `/.well-known/oauth-protected-resource`). That document names the authorization server (the FastMCP proxy), whose metadata (RFC 8414) lists the authorize, token and registration endpoints. The client includes the `resource` parameter (RFC 8707) so the issued token is bound to this server. Every URL in these documents, in `WWW-Authenticate` and the redirect URI sent to Entra (`{BASE_URL}/auth/callback`) is built from `ENTRA_BASE_URL`, so it must be the address clients use: `http://localhost:8000` locally (Entra accepts `http://` redirect URIs only for `localhost`) and the public HTTPS address in Azure.
 
 ## 5. MCP surface
 
@@ -324,7 +325,7 @@ This is the single roadmap for the project. Requirement IDs refer to [PRD.md](PR
 |---|---|---|---|---|
 | 1 | Done | Hello-world FastMCP server with one tool, one resource and one prompt; run over stdio, then Streamable HTTP. | none | All three primitives work in Claude Code over both transports and the HTTP endpoint is exercised with raw curl (`initialize`, session ID, 400/404 cases). |
 | 2 | Done | `ado/client.py` + `get_work_item` with a PAT (local only, temporary). | FR-1 | The tool returns a real work item. |
-| 3 | Not started | Entra app registration + AzureProvider; log in from Claude Code/Inspector. | FR-23 | Claude Code signs in through Entra ID. A request without a token gets `401` with `WWW-Authenticate`; the proxy consent screen is shown for a new client; a token with a wrong audience is rejected. |
+| 3 | Done | Entra app registration + AzureProvider; log in from Claude Code/Inspector. | FR-23 | Claude Code signs in through Entra ID. A request without a token gets `401` with `WWW-Authenticate`; the proxy consent screen is shown for a new client; a token with a wrong audience is rejected. |
 | 4 | Not started | Replace PAT with `EntraOBOToken`. | FR-24, FR-25, FR-26 | Same tool works as the signed-in user; PAT removed. Negative tests: an item the user cannot see returns a clear "no access" error; a project outside the allowlist is refused by the server; the incoming token is never sent to Azure DevOps (asserted in tests). |
 | 5 | Not started | Remaining read tools + output shaping, untrusted-content marking and neutralization. | FR-2..FR-9, NFR-2 | Ticket context, links, PRs, code and wiki available with typed parameters and output schemas (section 5.4). Injection fixtures T1, T6 and hidden-text cases are marked and neutralized (section 10.1). |
 | 6 | Not started | Prompts for analysis/impact/plan/docs, plus resource `templates://`. | FR-10..FR-14 | Analysis and impact assessment usable on real tickets; prompts start as slash commands in Claude Code; resources can be attached as context. |
@@ -340,9 +341,7 @@ Product decisions (clients, organization and project, hosting, writable fields, 
 
 1. Exact OBO caching and error behavior of `EntraOBOToken` in the FastMCP version we pin (verify in step 4).
 2. Whether the Claude Code VS Code extension renders elicitation dialogs like the CLI (verify in step 7; decides whether the web approval fallback moves earlier).
-3. Whether the OAuth proxy should also accept Client ID Metadata Documents for clients that prefer them (MCP spec 2026-07-28).
-4. Whether the pinned FastMCP version shows the proxy consent screen by default, and how it is configured (verify in step 3; see section 4.5).
-5. Redis vs a file-based key-value store on an Azure Files volume for a single-replica deployment (`max-replicas=1`). Redis (ADR-007, sections 8 and 9) is the largest fixed cost of the deployment, and with one replica only persistence across restarts is needed, not sharing. Verify that the file store behaves correctly on an SMB share (locking, concurrent writes) before choosing (decide at the start of step 8).
+3. Redis vs a file-based key-value store on an Azure Files volume for a single-replica deployment (`max-replicas=1`). Redis (ADR-007, sections 8 and 9) is the largest fixed cost of the deployment, and with one replica only persistence across restarts is needed, not sharing. Verify that the file store behaves correctly on an SMB share (locking, concurrent writes) before choosing (decide at the start of step 8).
 
 ## 16. References
 

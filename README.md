@@ -28,6 +28,8 @@ The LLM runs in the MCP client (Claude Code). The server is a deterministic laye
 
 Azure DevOps errors are mapped to clear messages; raw Azure DevOps responses are never passed to the client.
 
+Over Streamable HTTP, clients sign in with Microsoft Entra ID through the FastMCP OAuth proxy: a request without a valid token gets `401` with a pointer to the server's OAuth metadata, and the client then runs the sign-in flow (consent screen, Entra login) on its own. Over stdio the server runs without MCP authentication. Until build step 4, calls to Azure DevOps still use the PAT.
+
 ## Getting started
 
 ### Prerequisites
@@ -35,17 +37,18 @@ Azure DevOps errors are mapped to clear messages; raw Azure DevOps responses are
 - Python 3.12+ and [uv](https://docs.astral.sh/uv/)
 - Node.js (for MCP Inspector)
 - Until build step 4: a short-lived Azure DevOps PAT with only `Work Items (Read)`
+- For HTTP: an Entra app registration as described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 4.3 (Web redirect URI `http://localhost:8000/auth/callback`, scope `mcp.access`, client secret)
 
 ### Run locally
 
 ```bash
 uv sync
-cp .env.example .env              # fill in ADO_ORG, ADO_PROJECT, ADO_PAT
+cp .env.example .env              # fill in ADO_*; for HTTP also ENTRA_*
 uv run python -m ado_mcp.server   # stdio (default)
-MCP_TRANSPORT=http uv run python -m ado_mcp.server   # Streamable HTTP on http://127.0.0.1:8000/mcp
+MCP_TRANSPORT=http uv run python -m ado_mcp.server   # Streamable HTTP, clients connect to http://localhost:8000/mcp
 ```
 
-`.env` is read from the current working directory.
+`.env` is read from the current working directory. The HTTP server binds to `127.0.0.1:8000`, but clients must use `localhost`: the OAuth metadata and the Entra redirect URI are built from `ENTRA_BASE_URL`.
 
 ### Connect Claude Code
 
@@ -60,14 +63,18 @@ claude mcp add ado-mcp -- uv run --directory /path/to/ado-mcp python -m ado_mcp.
 Streamable HTTP (start the server first):
 
 ```bash
-claude mcp add --transport http ado-mcp-http http://127.0.0.1:8000/mcp
+claude mcp add --transport http ado-mcp-http http://localhost:8000/mcp
 ```
+
+Then sign in: `/mcp` → `ado-mcp-http` → Authenticate. The browser shows the server's consent screen (client name and the redirect URI the code is sent to), then the Entra login.
 
 ### Inspect and debug
 
 ```bash
 npx @modelcontextprotocol/inspector
 ```
+
+For HTTP, use Streamable HTTP with `http://localhost:8000/mcp` and sign in when prompted.
 
 ## Configuration
 
@@ -77,8 +84,12 @@ npx @modelcontextprotocol/inspector
 | `ADO_PROJECT` | Azure DevOps project (`myTicketProject`) |
 | `ADO_PAT` | Temporary: PAT with `Work Items (Read)` only, for local use until build step 4 |
 | `MCP_TRANSPORT` | `stdio` (default) or `http` |
+| `ENTRA_TENANT_ID` | HTTP only: Entra tenant ID (GUID) |
+| `ENTRA_CLIENT_ID` | HTTP only: application (client) ID of the app registration (GUID) |
+| `ENTRA_CLIENT_SECRET` | HTTP only: client secret of the app registration. The proxy also derives its token signing key from it, so rotating the secret signs everyone out |
+| `ENTRA_BASE_URL` | HTTP only: public origin of the server, no path or trailing slash (default `http://localhost:8000`) |
 
-Variables for Entra ID, hosting and telemetry are added with build steps 3, 4 and 8 (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+Variables for On-Behalf-Of, hosting and telemetry are added with build steps 4 and 8 (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
 
 Secrets never go into the repository. Use a git-ignored `.env` locally and Azure Key Vault in production.
 
